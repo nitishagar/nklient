@@ -111,5 +111,34 @@ describe('Request Cancellation', () => {
         expect(attempts).to.be.at.least(1);
       }
     });
+
+    it('should abort promptly during backoff sleep', async () => {
+      let attempts = 0;
+      nock('http://example.com')
+        .get('/abort-backoff')
+        .times(5)
+        .reply(() => {
+          attempts++;
+          return [503, { error: 'fail' }];
+        });
+
+      const controller = new AbortController();
+      const start = Date.now();
+      setTimeout(() => controller.abort(), 100);
+
+      try {
+        await nklient.get('http://example.com/abort-backoff')
+          .signal(controller.signal)
+          .retry({ attempts: 3, delay: 5000, backoffMultiplier: 1, retryOnStatusCodes: [503] })
+          .exec();
+        expect.fail('Should have thrown');
+      } catch (error) {
+        const elapsed = Date.now() - start;
+        expect(error.name).to.equal('AbortError');
+        expect(error.code).to.equal('ERR_ABORTED');
+        expect(elapsed).to.be.below(5000);
+        expect(attempts).to.equal(1);
+      }
+    });
   });
 });

@@ -43,7 +43,8 @@ describe('Memory Leak Tests', function () {
           .exec();
         expect.fail('Should have thrown error');
       } catch (err) {
-        // Updated to match the actual error message
+        expect(err.name).to.equal('ResponseTooLargeError');
+        expect(err.code).to.equal('ERR_RESPONSE_TOO_LARGE');
         expect(err.message).to.include('Response body too large');
       }
 

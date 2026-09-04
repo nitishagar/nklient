@@ -51,7 +51,19 @@ const schema = {
     "keepAlive": { "type": "boolean", "default": true },
     "cookies": { "type": "boolean", "default": false },
     "followRedirects": { "type": "boolean", "default": true },
-    "decompress": { "type": "boolean", "default": true }
+    "decompress": { "type": "boolean", "default": true },
+    "allowHttpsToHttp": { "type": "boolean", "default": false },
+    "blockPrivateNetworks": { "type": "boolean", "default": true },
+    "allowedDomains": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": []
+    },
+    "blockedDomains": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": []
+    }
   },
   "additionalProperties": false
 };
@@ -95,7 +107,11 @@ class ConfigLoader {
       keepAlive: true,
       cookies: false,
       followRedirects: true,
-      decompress: true
+      decompress: true,
+      allowHttpsToHttp: false,
+      blockPrivateNetworks: true,
+      allowedDomains: [],
+      blockedDomains: []
     };
   }
 

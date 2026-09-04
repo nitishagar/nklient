@@ -11,7 +11,7 @@ import { addQueryToUrl } from './util/query-builder';
 import ConfigLoader from './config/ConfigLoader';
 import { globalCookieJar, CookieJar } from './cookie/globalCookieJar';
 import FormData from 'form-data';
-import { TimeoutError, RetryExhaustedError, AbortError } from './errors';
+import { TimeoutError, RetryExhaustedError, AbortError, MaxRedirectsError, ResponseTooLargeError, ProtocolDowngradeError, PrivateNetworkError, RedirectLoopError, UnauthorizedDomainError, BlockedDomainError } from './errors';
 import {
   ClientConfig,
   RequestConfig,
@@ -22,10 +22,10 @@ import {
   DownloadProgress
 } from './types';
 
-// Global connection pool with keep-alive
+// Global connection pool with keep-alive. HTTPS enforces TLS >= 1.2 by default (S3).
 const agents = {
   http: new http.Agent({ keepAlive: true, maxSockets: 50 }),
-  https: new https.Agent({ keepAlive: true, maxSockets: 50 }),
+  https: new https.Agent({ keepAlive: true, maxSockets: 50, minVersion: 'TLSv1.2' }),
 };
 
 // Proxy agent cache with automatic eviction
@@ -72,6 +72,129 @@ class ProxyAgentCache {
 }
 
 const proxyAgents = new ProxyAgentCache();
+
+// Helper: abort-aware sleep for retry backoff. Rejects AbortError promptly if
+// the signal fires mid-sleep instead of sleeping the full delay.
+function sleepWithSignal(delay: number, signal: AbortSignal | null | undefined): Promise<void> {
+  if (!signal) {
+    return new Promise(resolve => setTimeout(resolve, delay));
+  }
+  if (signal.aborted) {
+    return Promise.reject(new AbortError());
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, delay);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new AbortError());
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+// --- Redirect-security helpers (S3) ---
+// Pure-URL checks only: no DNS resolution. DNS-based guards would resolve
+// through the real resolver while nock intercepts http.request, which breaks
+// mocked tests (and adds latency/flakes); hostname literals are sufficient
+// for the SSRF downgrade/private-network guards.
+
+// Lowercase, strip one trailing dot and IPv6 brackets ("[::1]" -> "::1").
+function normalizeHostname(host: string): string {
+  let h = host.toLowerCase().trim();
+  if (h.startsWith('[') && h.endsWith(']')) {
+    h = h.slice(1, -1);
+  }
+  if (h.endsWith('.')) {
+    h = h.slice(0, -1);
+  }
+  return h;
+}
+
+function isIPv4Literal(host: string): boolean {
+  const parts = host.split('.');
+  if (parts.length !== 4) {
+    return false;
+  }
+  // Dotted-decimal only (leading zeros read as decimal); hex/octal/single-int
+  // forms are out of scope and treated as plain hostnames (public).
+  return parts.every(p => /^\d{1,3}$/.test(p) && Number(p) <= 255);
+}
+
+function isIPv4Private(host: string): boolean {
+  const parts = host.split('.').map(Number);
+  const [a, b] = parts;
+  if (a === 10 || a === 127 || (a === 0)) {
+    return true; // 10/8, 127/8 loopback, 0/8 unspecified
+  }
+  if (a === 192 && b === 168) {
+    return true; // 192.168/16
+  }
+  if (a === 172 && b >= 16 && b <= 31) {
+    return true; // 172.16/12
+  }
+  if (a === 169 && b === 254) {
+    return true; // 169.254/16 link-local
+  }
+  return false;
+}
+
+// True for localhost, RFC 1918 / loopback / link-local / unspecified IP
+// literals and IPv4-mapped IPv6 literals. Plain hostnames are NEVER treated
+// as private (no DNS lookups by design).
+function isPrivateHostname(hostname: string): boolean {
+  const h = normalizeHostname(hostname);
+  if (h === 'localhost' || h.endsWith('.localhost')) {
+    return true;
+  }
+  if (isIPv4Literal(h)) {
+    return isIPv4Private(h);
+  }
+  if (h.includes(':')) {
+    // IPv4-mapped IPv6 literal in non-normalized form, e.g. ::ffff:192.168.1.1
+    const tail = h.slice(h.lastIndexOf(':') + 1);
+    if (isIPv4Literal(tail)) {
+      return isIPv4Private(tail);
+    }
+    // WHATWG URL serializes mapped literals as hex, e.g. ::ffff:a01:203 for
+    // ::ffff:10.1.2.3 — decode the low 32 bits back to IPv4.
+    if (h.startsWith('::ffff:')) {
+      const groups = h.slice('::ffff:'.length).split(':');
+      if (groups.length === 2 && groups.every(g => /^[0-9a-f]{1,4}$/.test(g))) {
+        const words = groups.map(g => parseInt(g, 16));
+        const bytes = [(words[0] >> 8) & 0xff, words[0] & 0xff, (words[1] >> 8) & 0xff, words[1] & 0xff];
+        return isIPv4Private(bytes.join('.'));
+      }
+      return false;
+    }
+    if (h === '::1' || h === '::') {
+      return true; // loopback / unspecified
+    }
+    const firstGroup = h.split(':')[0];
+    if (firstGroup.startsWith('fc') || firstGroup.startsWith('fd')) {
+      return true; // fc00::/7 unique-local
+    }
+    if (/^fe[89ab]/.test(firstGroup)) {
+      return true; // fe80::/10 link-local
+    }
+  }
+  return false;
+}
+
+// Exact-or-subdomain match, case-insensitive ("sub.trusted.com" matches
+// "trusted.com"; "eviltrusted.com" does not).
+function matchesDomain(hostname: string, patterns: string[]): boolean {
+  const h = normalizeHostname(hostname);
+  return patterns.some(raw => {
+    const p = normalizeHostname(raw);
+    if (!p) {
+      return false;
+    }
+    return h === p || h.endsWith(`.${p}`);
+  });
+}
 
 // Global interceptors (used by nklient.get/post/etc directly)
 const globalInterceptors: InterceptorArrays = {
@@ -138,6 +261,10 @@ class RequestWrapper {
   _timeout: number;
   _followRedirects: boolean;
   _decompress: boolean;
+  _allowHttpsToHttp: boolean;
+  _blockPrivateNetworks: boolean;
+  _allowedDomains: string[];
+  _blockedDomains: string[];
   _cookies: string | Record<string, string> | null;
   _signal: AbortSignal | null;
   _multipartFields: Record<string, any> | null;
@@ -169,9 +296,13 @@ class RequestWrapper {
     this._rejectUnauthorized = config.rejectUnauthorized !== undefined ? config.rejectUnauthorized : true;
     this._onDownloadProgress = null;
     this._maxResponseSize = null;
-    this._timeout = config.timeout || 30000;
+    this._timeout = config.timeout ?? 30000;
     this._followRedirects = config.followRedirects !== undefined ? config.followRedirects : true;
     this._decompress = config.decompress !== undefined ? config.decompress : true;
+    this._allowHttpsToHttp = config.allowHttpsToHttp !== undefined ? config.allowHttpsToHttp : false;
+    this._blockPrivateNetworks = config.blockPrivateNetworks !== undefined ? config.blockPrivateNetworks : true;
+    this._allowedDomains = config.allowedDomains ? [...config.allowedDomains] : [];
+    this._blockedDomains = config.blockedDomains ? [...config.blockedDomains] : [];
     this._cookies = null;
     this._signal = null;
     this._multipartFields = null;
@@ -195,8 +326,17 @@ class RequestWrapper {
 
   timeout(ms: number | { connect?: number; response?: number; overall?: number }): this {
     if (typeof ms === 'number') {
+      if (ms < 0) {
+        throw new RangeError('timeout must be >= 0 (0 disables timeout)');
+      }
       this._timeout = ms;
     } else {
+      for (const key of ['connect', 'response', 'overall'] as const) {
+        const v = (ms as any)[key];
+        if (v !== undefined && v < 0) {
+          throw new RangeError(`timeout.${key} must be >= 0`);
+        }
+      }
       // Store the overall/connect/response values; _makeRequest will handle granularity
       this._timeout = ms.overall || ms.connect || ms.response || this._timeout;
       (this as any)._timeoutOptions = ms;
@@ -256,11 +396,21 @@ class RequestWrapper {
   }
 
   retry(options: ClientConfig['retry'] | Partial<ClientConfig['retry']>): this {
+    const opts = options as Partial<ClientConfig['retry']>;
+    if (opts.attempts !== undefined && opts.attempts < 0) {
+      throw new RangeError('retry.attempts must be >= 0 (0/1 = single attempt)');
+    }
+    if (opts.delay !== undefined && opts.delay < 0) {
+      throw new RangeError('retry.delay must be >= 0 (0 = no delay)');
+    }
     this._retry = options as ClientConfig['retry'];
     return this;
   }
 
   maxRedirects(count: number): this {
+    if (count < 0) {
+      throw new RangeError('maxRedirects must be >= 0 (0 disables following redirects)');
+    }
     this._maxRedirects = count;
     return this;
   }
@@ -280,12 +430,45 @@ class RequestWrapper {
     return this;
   }
 
+  // S3 redirect-security guards. Defaults are secure: HTTPS->HTTP downgrades
+  // and cross-host redirects to private-network literals are blocked; domain
+  // lists are empty (no filtering). All guards apply to redirect targets
+  // only, never to the initial request URL.
+  allowHttpsToHttp(value: boolean): this {
+    this._allowHttpsToHttp = value;
+    return this;
+  }
+
+  blockPrivateNetworks(value: boolean): this {
+    this._blockPrivateNetworks = value;
+    return this;
+  }
+
+  allowedDomains(domains: string[]): this {
+    if (!Array.isArray(domains)) {
+      throw new TypeError('allowedDomains must be an array of hostnames');
+    }
+    this._allowedDomains = [...domains];
+    return this;
+  }
+
+  blockedDomains(domains: string[]): this {
+    if (!Array.isArray(domains)) {
+      throw new TypeError('blockedDomains must be an array of hostnames');
+    }
+    this._blockedDomains = [...domains];
+    return this;
+  }
+
   onDownloadProgress(fn: (progress: DownloadProgress) => void): this {
     this._onDownloadProgress = fn;
     return this;
   }
 
   maxResponseSize(size: number): this {
+    if (size < 0) {
+      throw new RangeError('maxResponseSize must be >= 0 (0 means no limit)');
+    }
     this._maxResponseSize = size;
     return this;
   }
@@ -403,7 +586,7 @@ class RequestWrapper {
     // Make the actual request (with retry logic if configured)
     const retryConfig = this._retry;
     const maxAttempts = retryConfig?.attempts || 1;
-    const retryDelay = retryConfig?.delay || 1000;
+    const retryDelay = retryConfig?.delay ?? 1000;
     const backoffMultiplier = retryConfig?.backoffMultiplier || 2;
     const maxDelay = retryConfig?.maxDelay || 30000;
     const retryOnStatusCodes = retryConfig?.retryOnStatusCodes || [408, 429, 500, 502, 503, 504];
@@ -424,7 +607,7 @@ class RequestWrapper {
           if (attempt < maxAttempts) {
             // Wait before retrying
             const delay = Math.min(retryDelay * Math.pow(backoffMultiplier, attempt - 1), maxDelay);
-            await new Promise(resolve => setTimeout(resolve, delay));
+            await sleepWithSignal(delay, this._signal);
             lastError = new Error(`Server responded with ${response.statusCode}`);
             continue;
           }
@@ -463,7 +646,7 @@ class RequestWrapper {
 
         // Wait before retrying on network errors
         const delay = Math.min(retryDelay * Math.pow(backoffMultiplier, attempt - 1), maxDelay);
-        await new Promise(resolve => setTimeout(resolve, delay));
+        await sleepWithSignal(delay, this._signal);
       }
     }
 
@@ -471,7 +654,7 @@ class RequestWrapper {
     throw lastError || new Error('Unexpected retry state');
   }
 
-  private _makeRequest(config: RequestConfig, redirectCount = 0): Promise<NklientResponse> {
+  private _makeRequest(config: RequestConfig, redirectCount = 0, visited?: Set<string>): Promise<NklientResponse> {
     return new Promise((resolve, reject) => {
       const urlObj = urlCache.get(config.uri);
       const protocol = urlObj.protocol.replace(':', '');
@@ -484,6 +667,16 @@ class RequestWrapper {
         httpModule = http;
       }
 
+      // S3: warn when TLS verification is off. Log-only (never throws) so
+      // existing call shapes keep working; production additionally logs an
+      // error. HTTPS-only: the flag is meaningless for plain HTTP.
+      if (protocol === 'https' && config.rejectUnauthorized === false) {
+        console.warn('Warning: SSL certificate verification disabled. Connections are vulnerable to man-in-the-middle attacks.');
+        if (process.env.NODE_ENV === 'production') {
+          console.error('CRITICAL: SSL verification disabled in production environment. Connections are not secure.');
+        }
+      }
+
       const requestOptions: https.RequestOptions = {
         method: config.method,
         hostname: urlObj.hostname,
@@ -493,6 +686,12 @@ class RequestWrapper {
         agent: this._agent || (agents as any)[protocol] || agents.http,
         rejectUnauthorized: config.rejectUnauthorized
       };
+
+      // S3: enforce TLS >= 1.2 on real TLS connections. Nock ignores unknown
+      // request options, so mocked unit tests are unaffected.
+      if (protocol === 'https') {
+        (requestOptions as any).minVersion = 'TLSv1.2';
+      }
 
       if (this._proxy) {
         const proxyKey = `${this._proxy}:${protocol}`;
@@ -527,7 +726,7 @@ class RequestWrapper {
         // Handle redirects
         if (config.followRedirects && [301, 302, 303, 307, 308].includes(res.statusCode!) && res.headers.location) {
           if (redirectCount >= config.maxRedirects) {
-            reject(new Error('Maximum redirects exceeded'));
+            reject(new MaxRedirectsError(redirectCount));
             return;
           }
 
@@ -536,10 +735,49 @@ class RequestWrapper {
 
           // Follow redirect
           const redirectUrl = urlCache.getWithBase(res.headers.location, config.uri);
-          config.uri = redirectUrl.toString();
+          const target = redirectUrl.toString();
+          // Visited-set is seeded with the normalized initial URL so a
+          // redirect back to the start counts as a loop. The set is threaded
+          // through recursion (never stored on `this`) so retry attempts each
+          // start with a fresh chain.
+          const seen = visited ?? new Set<string>([urlCache.get(config.uri).toString()]);
+
+          // S3 redirect-security guards. Order: loop first (fail fast on
+          // cycles), then protocol downgrade, private-network, domain
+          // blocklist, domain allowlist. All apply to redirect targets only.
+          if (seen.has(target)) {
+            reject(new RedirectLoopError(target));
+            return;
+          }
+          if (!this._allowHttpsToHttp && urlObj.protocol === 'https:' && redirectUrl.protocol === 'http:') {
+            reject(new ProtocolDowngradeError(target));
+            return;
+          }
+          // Same-hostname hops (e.g. relative redirects, or chains served
+          // from localhost during integration tests) are exempt: the guard
+          // targets cross-host pivots into private address space (SSRF).
+          if (
+            this._blockPrivateNetworks &&
+            normalizeHostname(redirectUrl.hostname) !== normalizeHostname(urlObj.hostname) &&
+            isPrivateHostname(redirectUrl.hostname)
+          ) {
+            reject(new PrivateNetworkError(target));
+            return;
+          }
+          // Blocklist wins over allowlist; empty lists mean no filtering.
+          if (this._blockedDomains.length > 0 && matchesDomain(redirectUrl.hostname, this._blockedDomains)) {
+            reject(new BlockedDomainError(target));
+            return;
+          }
+          if (this._allowedDomains.length > 0 && !matchesDomain(redirectUrl.hostname, this._allowedDomains)) {
+            reject(new UnauthorizedDomainError(target));
+            return;
+          }
+          seen.add(target);
+          config.uri = target;
 
           setImmediate(() => {
-            this._makeRequest(config, redirectCount + 1).then(resolve).catch(reject);
+            this._makeRequest(config, redirectCount + 1, seen).then(resolve).catch(reject);
           });
           return;
         }
@@ -578,7 +816,8 @@ class RequestWrapper {
             resolve({
               statusCode: res.statusCode!,
               headers: res.headers as NklientResponse['headers'],
-              body: passThrough as any
+              body: passThrough as any,
+              data: passThrough as any
             });
           });
           return;
@@ -594,7 +833,7 @@ class RequestWrapper {
 
           if (this._maxResponseSize && totalSize > this._maxResponseSize) {
             (responseStream as any).destroy();
-            reject(new Error('Response body too large'));
+            reject(new ResponseTooLargeError(this._maxResponseSize));
             return;
           }
 
@@ -632,14 +871,16 @@ class RequestWrapper {
               resolve({
                 statusCode: res.statusCode!,
                 headers: res.headers as NklientResponse['headers'],
-                body
+                body,
+                data: body
               });
             });
           } else {
             resolve({
               statusCode: res.statusCode!,
               headers: res.headers as NklientResponse['headers'],
-              body
+              body,
+              data: body
             });
           }
         });
@@ -885,6 +1126,10 @@ const nklient = {
           if (options.form) wrapper.form(options.form);
           if (options.timeout !== undefined) wrapper.timeout(options.timeout);
           if (options.maxRedirects !== undefined) wrapper.maxRedirects(options.maxRedirects);
+          if (options.allowHttpsToHttp !== undefined) wrapper.allowHttpsToHttp(options.allowHttpsToHttp);
+          if (options.blockPrivateNetworks !== undefined) wrapper.blockPrivateNetworks(options.blockPrivateNetworks);
+          if (options.allowedDomains !== undefined) wrapper.allowedDomains(options.allowedDomains);
+          if (options.blockedDomains !== undefined) wrapper.blockedDomains(options.blockedDomains);
         }
 
         return wrapper;

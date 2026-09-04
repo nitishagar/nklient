@@ -260,7 +260,9 @@ describe('createClient', () => {
         await client.get('http://example.com/redirect1').exec();
         expect.fail('Should have exceeded max redirects');
       } catch (error) {
-        expect(error.message).to.equal('Maximum redirects exceeded');
+        expect(error.name).to.equal('MaxRedirectsError');
+        expect(error.code).to.equal('ERR_MAX_REDIRECTS');
+        expect(error.message).to.equal('Maximum redirects exceeded (1)');
       }
     });
 

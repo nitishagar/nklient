@@ -57,3 +57,80 @@ export class AbortError extends NklientError {
     this.name = 'AbortError';
   }
 }
+
+// --- Redirect-security errors (S3). Existing classes above are untouched. ---
+
+export class ProtocolDowngradeError extends NklientError {
+  redirectUrl?: string;
+
+  constructor(redirectUrl?: string) {
+    super(
+      redirectUrl
+        ? `HTTPS to HTTP redirect blocked: ${redirectUrl}`
+        : 'HTTPS to HTTP redirect blocked',
+      'PROTOCOL_DOWNGRADE'
+    );
+    this.name = 'ProtocolDowngradeError';
+    this.redirectUrl = redirectUrl;
+  }
+}
+
+export class PrivateNetworkError extends NklientError {
+  redirectUrl?: string;
+
+  constructor(redirectUrl?: string) {
+    super(
+      redirectUrl
+        ? `Redirect to private network blocked: ${redirectUrl}`
+        : 'Redirect to private network blocked',
+      'PRIVATE_NETWORK'
+    );
+    this.name = 'PrivateNetworkError';
+    this.redirectUrl = redirectUrl;
+  }
+}
+
+export class RedirectLoopError extends NklientError {
+  redirectUrl?: string;
+
+  constructor(redirectUrl?: string) {
+    super(
+      redirectUrl
+        ? `Redirect loop detected: ${redirectUrl}`
+        : 'Redirect loop detected',
+      'REDIRECT_LOOP'
+    );
+    this.name = 'RedirectLoopError';
+    this.redirectUrl = redirectUrl;
+  }
+}
+
+export class UnauthorizedDomainError extends NklientError {
+  redirectUrl?: string;
+
+  constructor(redirectUrl?: string) {
+    super(
+      redirectUrl
+        ? `Redirect to unauthorized domain blocked: ${redirectUrl}`
+        : 'Redirect to unauthorized domain blocked',
+      'UNAUTHORIZED_DOMAIN'
+    );
+    this.name = 'UnauthorizedDomainError';
+    this.redirectUrl = redirectUrl;
+  }
+}
+
+export class BlockedDomainError extends NklientError {
+  redirectUrl?: string;
+
+  constructor(redirectUrl?: string) {
+    super(
+      redirectUrl
+        ? `Redirect to blocked domain: ${redirectUrl}`
+        : 'Redirect to blocked domain',
+      'BLOCKED_DOMAIN'
+    );
+    this.name = 'BlockedDomainError';
+    this.redirectUrl = redirectUrl;
+  }
+}

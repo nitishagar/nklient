@@ -26,6 +26,12 @@ export interface ClientConfig {
   followRedirects: boolean;
   decompress: boolean;
   rejectUnauthorized?: boolean;
+  // Redirect-security surface (S3). Secure defaults: downgrade blocked,
+  // private-network redirects blocked, no domain filtering.
+  allowHttpsToHttp?: boolean;
+  blockPrivateNetworks?: boolean;
+  allowedDomains?: string[];
+  blockedDomains?: string[];
 }
 
 export interface RequestConfig {
@@ -45,6 +51,8 @@ export interface NklientResponse {
   statusCode: number;
   headers: Record<string, string | string[] | undefined>;
   body: any;
+  // Alias of `body` for axios-style consumers (S3 spec tests read `.data`).
+  data?: any;
 }
 
 export type RequestInterceptor = (config: RequestConfig) => RequestConfig | Promise<RequestConfig>;

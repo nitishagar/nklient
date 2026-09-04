@@ -1,6 +1,6 @@
 # nklient
 
-A modern, feature-rich HTTP request client for Node.js with support for HTTPS, HTTP/2, cookies, retry logic, interceptors, and more.
+A modern, feature-rich HTTP request client for Node.js with support for HTTPS, cookies, retry logic, interceptors, and more.
 
 [![CI](https://github.com/nitishagar/nklient/actions/workflows/ci.yml/badge.svg)](https://github.com/nitishagar/nklient/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/nitishagar/nklient/branch/master/graph/badge.svg)](https://codecov.io/gh/nitishagar/nklient)
@@ -22,7 +22,7 @@ A modern, feature-rich HTTP request client for Node.js with support for HTTPS, H
 - **Timeout support** with configurable delays
 - **Custom agents** for connection pooling
 - **TypeScript definitions** included
-- **Zero external dependencies** (only optional peer dependencies)
+- **Small dependency footprint** (ajv, form-data, http/https-proxy-agent, lru-cache, tough-cookie — see package.json)
 
 ## Installation
 
@@ -215,15 +215,7 @@ const response = await api.get('/users').exec();
 
 ### Global Configuration
 
-```javascript
-// Set global defaults
-nklient.defaults({
-  timeout: 30000,
-  headers: {
-    'User-Agent': 'MyApp/1.0'
-  }
-});
-```
+No global `nklient.defaults()` API exists — use `create()` / `createClient()` with per-instance config (see Custom Instances above).
 
 ## Advanced Examples
 
@@ -341,13 +333,45 @@ All core features are implemented and working:
 - ✅ **Cookie Handling** - Automatic cookie management with tough-cookie
 - ✅ **Request Cancellation** - AbortController support for request cancellation
 - ✅ **Streaming Support** - Request and response streaming with progress tracking
-- ✅ **Plugin System** - Extensible plugin architecture for custom functionality
 - ✅ **Proxy Support** - HTTP/HTTPS proxy support with proper agent handling
-- ✅ **Browser Build** - Browser-compatible version using fetch API
 
 ### Test Coverage
 
-**Current Status**: 33 passing tests, 25 failing tests (mostly due to nock mocking issues)
+**Current Status**: 192 passing, 0 pending, 0 failing (Security Phase-3 unskipped; `tests/index.js` fully green).
+
+Coverage (c8 on `dist/`): see `thoughts/shared/plans/nklient-full-feature-set/TEST_VALIDATION_S4.md` for the final gate table (gates: 90 lines / 85 funcs / 80 branches).
+
+### S1 — Typed errors
+
+Redirect-limit and oversize-body rejections throw typed errors (assert `err.code`, not message text):
+
+- `MaxRedirectsError` (`code: 'ERR_MAX_REDIRECTS'`) on redirect-limit breach.
+- `ResponseTooLargeError` (`code: 'ERR_RESPONSE_TOO_LARGE'`) on `maxResponseSize` breach (stream destroyed mid-body).
+
+### S2 — Boundaries + abort-during-backoff
+
+Negative numeric inputs throw `RangeError` at the setter seam (mirrors `createClient` schema minima of 0); zero has pinned per-field meaning:
+
+| Input | `0` | Negative |
+|---|---|---|
+| `timeout` (scalar / object value) | no timeout (disabled) | throw `RangeError` |
+| `maxRedirects` | no follows (first redirect rejects `MaxRedirectsError`) | throw `RangeError` |
+| `maxResponseSize` | no limit (same as unset) | throw `RangeError` |
+| `retry.attempts` | `0`/`1` = single attempt (no `RetryExhaustedError`) | throw `RangeError` |
+| `retry.delay` | no delay (immediate retry) | throw `RangeError` |
+
+Abort wins during retry backoff: aborting mid-backoff rejects `AbortError` (`ERR_ABORTED`) promptly instead of sleeping through the full delay (no further attempt fires).
+
+### S3 — Redirect-security API
+
+Secure by default; guards apply to redirect targets only (same-hostname hops exempt from the private-network guard):
+
+- `allowHttpsToHttp` (default `false`) — blocks `https:` → `http:` downgrades unless opted in (`ProtocolDowngradeError`, `PROTOCOL_DOWNGRADE`).
+- `blockPrivateNetworks` (default `true`) — blocks cross-host pivots into private address space unless opted out (`PrivateNetworkError`, `PRIVATE_NETWORK`).
+- `allowedDomains` / `blockedDomains` (default `[]` = no filtering) — subdomain-aware allowlist/blocklist; blocklist wins (`UnauthorizedDomainError`, `UNAUTHORIZED_DOMAIN` / `BlockedDomainError`, `BLOCKED_DOMAIN`).
+- Redirect cycles fail fast (`RedirectLoopError`, `REDIRECT_LOOP`).
+- TLS 1.2 minimum by default on HTTPS (`minVersion: 'TLSv1.2'` on the global agent and per request); `rejectUnauthorized(false)` only warns (never throws).
+- Responses carry a `data` alias (same reference as `body`).
 
 **Passing Test Areas**:
 - Basic HTTP methods (GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS)
@@ -356,17 +380,6 @@ All core features are implemented and working:
 - Cookie management and retry logic
 - Interceptors and streaming support
 - Custom agents and createClient functionality
-
-**Known Issues**:
-- Timeout and redirect tests fail due to nock interference
-- Some error handling scenarios need real network testing
-- Memory leak tests require actual resource monitoring
-
-**Coverage Gaps**:
-- Response stream error handling
-- Cookie error scenarios
-- Configuration loading edge cases
-- Integration tests without mocking
 
 ## License
 

@@ -190,16 +190,20 @@ describe('Error Handling', () => {
 
   describe('Redirect Error Handling', () => {
     it('should handle maximum redirects exceeded', async () => {
-      // Create a redirect loop
+      // Linear (non-looping) chain: redirect loops now fail fast with
+      // REDIRECT_LOOP (S3), so the limit is exercised with distinct URLs.
+      const paths = ['/redirect1', '/redirect2', '/redirect3', '/redirect4', '/redirect5', '/redirect6'];
+      paths.forEach((p, i) => {
+        const next = paths[i + 1] || '/redirect7';
+        nock('http://example.com')
+          .persist()
+          .get(p)
+          .reply(302, undefined, { Location: `http://example.com${next}` });
+      });
       nock('http://example.com')
         .persist()
-        .get('/redirect1')
-        .reply(302, undefined, { Location: 'http://example.com/redirect2' });
-
-      nock('http://example.com')
-        .persist()
-        .get('/redirect2')
-        .reply(302, undefined, { Location: 'http://example.com/redirect1' });
+        .get('/redirect7')
+        .reply(200, { done: true });
 
       try {
         await nklient.get('http://example.com/redirect1')
@@ -207,7 +211,9 @@ describe('Error Handling', () => {
           .exec();
         expect.fail('Should have exceeded max redirects');
       } catch (error) {
-        expect(error.message).to.equal('Maximum redirects exceeded');
+        expect(error.name).to.equal('MaxRedirectsError');
+        expect(error.code).to.equal('ERR_MAX_REDIRECTS');
+        expect(error.message).to.equal('Maximum redirects exceeded (5)');
       }
     });
   });

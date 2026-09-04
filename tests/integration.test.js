@@ -26,8 +26,18 @@ describe('Integration Tests', () => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ message: 'final destination' }));
       } else if (url.pathname === '/redirect-loop') {
-        // Simulate redirect loop
+        // Simulate redirect loop (S3: fails fast with REDIRECT_LOOP)
         res.writeHead(302, { 'Location': '/redirect-loop' });
+        res.end();
+      } else if (url.pathname === '/chain') {
+        // Linear redirect chain for limit testing (no loops, so S3 loop
+        // detection does not fire): /chain?n=N -> ... -> /chain?n=0 -> /final
+        const n = parseInt(url.searchParams.get('n') || '0', 10);
+        if (n <= 0) {
+          res.writeHead(302, { Location: '/final' });
+        } else {
+          res.writeHead(302, { Location: `/chain?n=${n - 1}` });
+        }
         res.end();
       } else {
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -71,12 +81,27 @@ describe('Integration Tests', () => {
 
     it('should handle redirect limit with real server', async () => {
       try {
-        await nklient.get(`${serverUrl}/redirect-loop`)
+        await nklient.get(`${serverUrl}/chain?n=5`)
           .maxRedirects(3)
           .exec();
         expect.fail('Should have exceeded redirect limit');
       } catch (error) {
+        expect(error.name).to.equal('MaxRedirectsError');
+        expect(error.code).to.equal('ERR_MAX_REDIRECTS');
         expect(error.message).to.include('Maximum redirects exceeded');
+      }
+    });
+
+    it('should detect redirect loops with real server', async () => {
+      try {
+        await nklient.get(`${serverUrl}/redirect-loop`)
+          .maxRedirects(5)
+          .exec();
+        expect.fail('Should have detected redirect loop');
+      } catch (error) {
+        expect(error.name).to.equal('RedirectLoopError');
+        expect(error.code).to.equal('REDIRECT_LOOP');
+        expect(error.message).to.include('Redirect loop detected');
       }
     });
   });
