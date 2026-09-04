@@ -24,6 +24,13 @@ Demonstrates advanced features:
 - Request/response interceptors
 - Streaming responses
 
+### 4. [guards-and-boundaries.js](./guards-and-boundaries.js)
+Demonstrates redirect-security guards and boundary inputs (fully offline):
+- Private-network pivot blocking
+- Domain blocklists
+- Response size limits
+- RangeError boundary inputs
+
 ## Running the Examples
 
 Install dependencies first:
@@ -36,6 +43,7 @@ Then run any example:
 node examples/basic-usage.js
 node examples/config-file.js
 node examples/advanced-features.js
+node examples/guards-and-boundaries.js
 ```
 
 ## Configuration Schema
