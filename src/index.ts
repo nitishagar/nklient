@@ -95,6 +95,13 @@ function sleepWithSignal(delay: number, signal: AbortSignal | null | undefined):
   });
 }
 
+// Case-insensitive request-header presence check (user- or
+// interceptor-supplied headers may use any casing).
+function hasHeader(headers: Record<string, string>, name: string): boolean {
+  const want = name.toLowerCase();
+  return Object.keys(headers).some(key => key.toLowerCase() === want);
+}
+
 // --- Redirect-security helpers (S3) ---
 // Pure-URL checks only: no DNS resolution. DNS-based guards would resolve
 // through the real resolver while nock intercepts http.request, which breaks
@@ -707,6 +714,15 @@ class RequestWrapper {
           proxyAgents.set(proxyKey, proxyAgent);
           requestOptions.agent = proxyAgent;
         }
+      }
+
+      if (config.body && !config.formData && !hasHeader(config.headers, 'content-length')) {
+        // Known-length buffered bodies go out with Content-Length. Without
+        // it Node frames the body chunked, which strict servers (Node
+        // llhttp included) reject with 400 on GET/DELETE. Set here — after
+        // interceptors ran (body is final) but before the request is
+        // created (headers are snapshotted at construction).
+        config.headers['Content-Length'] = String(Buffer.byteLength(config.body));
       }
 
       // Wire up abort signal
