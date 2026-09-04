@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-09-04
+
 ### Added
 - Redirect-security guards (S3, secure by default, redirect targets only):
   `allowHttpsToHttp` (default false), `blockPrivateNetworks` (default true),
@@ -19,15 +21,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Abort-during-backoff (S2): abort mid-backoff rejects `AbortError` promptly.
 - Stream mid-body abort test (S4, live server): aborting a `.stream()`
   response destroys the stream promptly with no hang.
+- Download-progress determinism tests (R4, live server): monotonic
+  `loaded`, exact terminal emission, content-length totals.
+- Offline guards-and-boundaries example (`examples/guards-and-boundaries.js`).
+- Zero-dependency core (R5): hand config validator, hand TTL-LRU, hand
+  multipart encoder with ordering/filename/backpressure tests.
+- End-to-end suite (R7, 15 tests, zero mocks): live CRUD, cookies, retry,
+  redirects, compression, multipart, interceptors, timeouts, abort,
+  streaming, forward proxy, TLS, guards and limits.
 
 ### Changed
 - Throw typed `MaxRedirectsError` (`ERR_MAX_REDIRECTS`) and
   `ResponseTooLargeError` (`ERR_RESPONSE_TOO_LARGE`) instead of generic
   `Error` (S1).
-- Negative `timeout` / `maxRedirects` / `maxResponseSize` / `retry.attempts` /
-  `retry.delay` throw `RangeError`; zero semantics pinned per field (S2).
+- Negative and non-finite (`NaN`/`Infinity`) `timeout` / `maxRedirects` /
+  `maxResponseSize` / `retry.attempts` / `retry.delay` throw `RangeError`;
+  zero semantics pinned per field (S2, R3). `createClient` rejects
+  non-finite numbers as `Invalid configuration` (R3).
+- Buffered string/Buffer bodies are sent with `Content-Length` (R7):
+  chunked GET/DELETE bodies are rejected 400 by strict servers.
+- Runtime dependencies cut from 7 to 3 (`http-proxy-agent`,
+  `https-proxy-agent`, `tough-cookie` retained as audited
+  protocol-correctness code); `eslint` clean; README stale references
+  corrected (R2, R5).
 - README Development Status documents S1–S3 semantics and final counts (S4).
-- Full suite: 192 passing / 0 pending / 0 failing; coverage gates hold.
+- Full suite: 224 passing / 0 pending / 0 failing (15 live e2e, no mocks);
+  coverage gates hold.
 
 ### Removed
 - `npm run benchmark` phantom script (`scripts/benchmarks.js` absent) (S0).

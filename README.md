@@ -22,7 +22,7 @@ A modern, feature-rich HTTP request client for Node.js with support for HTTPS, c
 - **Timeout support** with configurable delays
 - **Custom agents** for connection pooling
 - **TypeScript definitions** included
-- **Small dependency footprint** (ajv, form-data, http/https-proxy-agent, lru-cache, tough-cookie — see package.json)
+- **Small dependency footprint** (only http/https-proxy-agent and tough-cookie at runtime — config validation, LRU caches and multipart encoding are zero-dependency internals; see package.json)
 
 ## Installation
 
@@ -337,7 +337,7 @@ All core features are implemented and working:
 
 ### Test Coverage
 
-**Current Status**: 192 passing, 0 pending, 0 failing (Security Phase-3 unskipped; `tests/index.js` fully green).
+**Current Status**: 224 passing, 0 pending, 0 failing — 15 end-to-end tests against live local servers (`tests/e2e.test.js`, zero mocks) plus the full mocked suite.
 
 Coverage (c8 on `dist/`): see `thoughts/shared/plans/nklient-full-feature-set/TEST_VALIDATION_S4.md` for the final gate table (gates: 90 lines / 85 funcs / 80 branches).
 
