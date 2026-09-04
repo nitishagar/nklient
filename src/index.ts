@@ -326,15 +326,15 @@ class RequestWrapper {
 
   timeout(ms: number | { connect?: number; response?: number; overall?: number }): this {
     if (typeof ms === 'number') {
-      if (ms < 0) {
-        throw new RangeError('timeout must be >= 0 (0 disables timeout)');
+      if (ms < 0 || !Number.isFinite(ms)) {
+        throw new RangeError('timeout must be a finite number >= 0 (0 disables timeout)');
       }
       this._timeout = ms;
     } else {
       for (const key of ['connect', 'response', 'overall'] as const) {
         const v = (ms as any)[key];
-        if (v !== undefined && v < 0) {
-          throw new RangeError(`timeout.${key} must be >= 0`);
+        if (v !== undefined && (v < 0 || (typeof v === 'number' && !Number.isFinite(v)))) {
+          throw new RangeError(`timeout.${key} must be a finite number >= 0`);
         }
       }
       // Store the overall/connect/response values; _makeRequest will handle granularity
@@ -397,19 +397,19 @@ class RequestWrapper {
 
   retry(options: ClientConfig['retry'] | Partial<ClientConfig['retry']>): this {
     const opts = options as Partial<ClientConfig['retry']>;
-    if (opts.attempts !== undefined && opts.attempts < 0) {
-      throw new RangeError('retry.attempts must be >= 0 (0/1 = single attempt)');
+    if (opts.attempts !== undefined && (opts.attempts < 0 || (typeof opts.attempts === 'number' && !Number.isFinite(opts.attempts)))) {
+      throw new RangeError('retry.attempts must be a finite number >= 0 (0/1 = single attempt)');
     }
-    if (opts.delay !== undefined && opts.delay < 0) {
-      throw new RangeError('retry.delay must be >= 0 (0 = no delay)');
+    if (opts.delay !== undefined && (opts.delay < 0 || (typeof opts.delay === 'number' && !Number.isFinite(opts.delay)))) {
+      throw new RangeError('retry.delay must be a finite number >= 0 (0 = no delay)');
     }
     this._retry = options as ClientConfig['retry'];
     return this;
   }
 
   maxRedirects(count: number): this {
-    if (count < 0) {
-      throw new RangeError('maxRedirects must be >= 0 (0 disables following redirects)');
+    if (count < 0 || (typeof count === 'number' && !Number.isFinite(count))) {
+      throw new RangeError('maxRedirects must be a finite number >= 0 (0 disables following redirects)');
     }
     this._maxRedirects = count;
     return this;
@@ -466,8 +466,8 @@ class RequestWrapper {
   }
 
   maxResponseSize(size: number): this {
-    if (size < 0) {
-      throw new RangeError('maxResponseSize must be >= 0 (0 means no limit)');
+    if (size < 0 || (typeof size === 'number' && !Number.isFinite(size))) {
+      throw new RangeError('maxResponseSize must be a finite number >= 0 (0 means no limit)');
     }
     this._maxResponseSize = size;
     return this;

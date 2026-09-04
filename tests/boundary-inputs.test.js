@@ -115,4 +115,33 @@ describe('Boundary Inputs (S2)', () => {
     expect(attempts).to.equal(2);
     expect(elapsed).to.be.below(1000);
   });
+
+  it('non-finite timeout (NaN/Infinity, scalar and object) throws RangeError', () => {
+    expect(() => nklient.get('http://example.com/x').timeout(NaN)).to.throw(RangeError);
+    expect(() => nklient.get('http://example.com/x').timeout(Infinity)).to.throw(RangeError);
+    expect(() => nklient.get('http://example.com/x').timeout({ overall: NaN })).to.throw(RangeError);
+    expect(() => nklient.get('http://example.com/x').timeout({ connect: Infinity })).to.throw(RangeError);
+    expect(() => nklient.get('http://example.com/x').timeout({ response: -Infinity })).to.throw(RangeError);
+  });
+
+  it('non-finite maxRedirects/maxResponseSize throws RangeError', () => {
+    expect(() => nklient.get('http://example.com/x').maxRedirects(NaN)).to.throw(RangeError);
+    expect(() => nklient.get('http://example.com/x').maxRedirects(Infinity)).to.throw(RangeError);
+    expect(() => nklient.get('http://example.com/x').maxResponseSize(NaN)).to.throw(RangeError);
+    expect(() => nklient.get('http://example.com/x').maxResponseSize(Infinity)).to.throw(RangeError);
+  });
+
+  it('non-finite retry attempts/delay throws RangeError', () => {
+    expect(() => nklient.get('http://example.com/x').retry({ attempts: NaN })).to.throw(RangeError);
+    expect(() => nklient.get('http://example.com/x').retry({ attempts: Infinity })).to.throw(RangeError);
+    expect(() => nklient.get('http://example.com/x').retry({ attempts: 2, delay: NaN })).to.throw(RangeError);
+    expect(() => nklient.get('http://example.com/x').retry({ attempts: 2, delay: Infinity })).to.throw(RangeError);
+  });
+
+  it('non-finite createClient config is rejected by schema validation', () => {
+    expect(() => nklient.createClient({ timeout: NaN })).to.throw('Invalid configuration');
+    expect(() => nklient.createClient({ maxRedirects: Infinity })).to.throw('Invalid configuration');
+    expect(() => nklient.createClient({ retry: { attempts: NaN } })).to.throw('Invalid configuration');
+    expect(() => nklient.createClient({ retry: { delay: Infinity } })).to.throw('Invalid configuration');
+  });
 });

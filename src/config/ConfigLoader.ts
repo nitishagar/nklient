@@ -68,6 +68,17 @@ const schema = {
   additionalProperties: false
 };
 
+function assertFiniteNumbers(value: any, path = 'root'): void {
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    throw new Error(`Invalid configuration: ${path} must be a finite number`);
+  }
+  if (value && typeof value === 'object') {
+    for (const key of Object.keys(value)) {
+      assertFiniteNumbers(value[key], `${path}.${key}`);
+    }
+  }
+}
+
 class ConfigLoader {
   private ajv: Ajv;
   private validate: ValidateFunction;
@@ -79,6 +90,10 @@ class ConfigLoader {
   }
 
   loadConfig(config: Record<string, any>): ClientConfig {
+    // JSON round-trip maps NaN/Infinity to null, which Ajv coercion would
+    // silently turn into 0 — reject non-finite numbers up front on the
+    // original object so they surface as Invalid configuration instead.
+    assertFiniteNumbers(config);
     const configCopy: Record<string, any> = JSON.parse(JSON.stringify(config));
     const valid = this.validate(configCopy);
     if (!valid) {
