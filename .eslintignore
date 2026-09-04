@@ -5,3 +5,5 @@ coverage/
 dist/
 build/
 .docusaurus/
+# Docusaurus site is a separate package with its own toolchain
+website/
