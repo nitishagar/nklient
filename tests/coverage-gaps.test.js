@@ -199,7 +199,7 @@ describe('Coverage Gap Tests', () => {
 
       let progressCalled = false;
       const response = await nklient.get('http://example.com/download')
-        .onDownloadProgress((progress) => {
+        .onDownloadProgress(progress => {
           progressCalled = true;
           expect(progress.loaded).to.be.a('number');
           expect(progress.total).to.equal(1000);

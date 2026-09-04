@@ -394,10 +394,10 @@ describe('createClient', () => {
     it('should handle loading config from file with error handling', async () => {
       // Test for lines 638-716 - error handling during config loading
       const invalidConfigPath = path.join(__dirname, 'invalid-config.json');
-      
+
       // Create an invalid config file
       fs.writeFileSync(invalidConfigPath, '{ invalid json }');
-      
+
       try {
         nklient.createClient(invalidConfigPath);
         expect.fail('Should have thrown error');
@@ -426,7 +426,7 @@ describe('createClient', () => {
       };
 
       const client = nklient.createClient(config);
-      
+
       // Test that all config values are properly applied
       expect(client.config.baseUrl).to.equal('https://api.example.com');
       expect(client.config.defaultHeaders['X-API-Key']).to.equal('test-key');
@@ -467,13 +467,13 @@ describe('createClient', () => {
       let requestInterceptorCalled = false;
       let responseInterceptorCalled = false;
 
-      const requestId = client.interceptors.request.use((config) => {
+      const requestId = client.interceptors.request.use(config => {
         requestInterceptorCalled = true;
         config.headers['X-Client-Request'] = 'true';
         return config;
       });
 
-      const responseId = client.interceptors.response.use((response) => {
+      const responseId = client.interceptors.response.use(response => {
         responseInterceptorCalled = true;
         return response;
       });

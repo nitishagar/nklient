@@ -40,7 +40,7 @@ node examples/advanced-features.js
 
 ## Configuration Schema
 
-See [config/client-config.schema.json](../config/client-config.schema.json) for the full configuration schema.
+The configuration schema is defined inline in [`src/config/ConfigLoader.ts`](../src/config/ConfigLoader.ts).
 
 ### Common Configuration Options:
 

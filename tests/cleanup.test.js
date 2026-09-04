@@ -29,7 +29,7 @@ describe('Cleanup Verification Tests', () => {
       // Check that we don't have excessive active handles
       const handles = process._getActiveHandles();
       const requests = handles.filter(h => h.constructor.name === 'ClientRequest');
-      
+
       // Should have no active requests after completion
       expect(requests).to.have.length(0);
     });
@@ -54,7 +54,7 @@ describe('Cleanup Verification Tests', () => {
       // Check that we don't have orphaned handles
       const handles = process._getActiveHandles();
       const requests = handles.filter(h => h.constructor.name === 'ClientRequest');
-      
+
       expect(requests).to.have.length(0);
     });
 
@@ -73,7 +73,7 @@ describe('Cleanup Verification Tests', () => {
       // Check that we don't have excessive listeners
       const handles = process._getActiveHandles();
       const eventEmitters = handles.filter(h => h.constructor.name === 'EventEmitter');
-      
+
       // Should not have excessive event emitters
       expect(eventEmitters.length).to.be.lessThan(10);
     });
@@ -100,7 +100,7 @@ describe('Cleanup Verification Tests', () => {
       // Check that streams are properly cleaned up
       const handles = process._getActiveHandles();
       const streams = handles.filter(h => h.constructor.name.includes('Stream'));
-      
+
       // Should not have excessive streams
       expect(streams.length).to.be.lessThan(5);
     });
@@ -126,8 +126,9 @@ describe('Cleanup Verification Tests', () => {
         .stream()
         .exec();
 
-      // Consume the stream and expect the error
+      // Consume the stream and expect the error (binding required by for-await)
       try {
+        // eslint-disable-next-line no-unused-vars
         for await (const _chunk of response.body) {
           // drain
         }
@@ -186,7 +187,7 @@ describe('Cleanup Verification Tests', () => {
         .reply(200, { data: 'test' });
 
       let interceptorCallCount = 0;
-      const id = nklient.interceptors.request.use((config) => {
+      const id = nklient.interceptors.request.use(config => {
         interceptorCallCount++;
         return config;
       });

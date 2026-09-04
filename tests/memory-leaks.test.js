@@ -1,3 +1,4 @@
+/* eslint-disable no-unused-expressions */
 const { expect } = require('chai');
 const nock = require('nock');
 const { detectMemoryLeak } = require('./memory-utils');
@@ -86,7 +87,8 @@ describe('Memory Leak Tests', function () {
           .stream()
           .exec();
 
-        // Consume stream
+        // Consume stream (binding required by for-await; intentionally drained)
+        // eslint-disable-next-line no-unused-vars
         for await (const _chunk of response.body) {
           // drain
         }

@@ -183,7 +183,7 @@ const requestId = nklient.interceptors.request.use(async (config) => {
 
 // Response interceptor
 const responseId = nklient.interceptors.response.use(async (response) => {
-  console.log(`Request took ${response.duration}ms`);
+  console.log(`Response: ${response.statusCode}`);
   return response;
 });
 

@@ -11,7 +11,10 @@ export function isJSON(contentType: string | undefined | null): boolean {
  * Shallow merge objects into destination object.
  * Only copies own enumerable properties.
  */
-export function extend<T extends Record<string, any>>(destination: T, ...sources: Array<Record<string, any> | null | undefined>): T {
+export function extend<T extends Record<string, any>>(
+  destination: T,
+  ...sources: Array<Record<string, any> | null | undefined>
+): T {
   for (const source of sources) {
     if (source) {
       for (const property of Object.keys(source)) {

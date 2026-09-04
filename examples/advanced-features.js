@@ -56,7 +56,7 @@ async function interceptorExample() {
 
   // Add response interceptor
   const responseInterceptorId = client.interceptors.response.use(async response => {
-    console.log(`Response: ${response.statusCode} from ${response.request.uri}`);
+    console.log(`Response: ${response.statusCode}`);
     return response;
   });
 

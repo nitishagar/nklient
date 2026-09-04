@@ -33,5 +33,27 @@ module.exports = {
     'eol-last': ['error', 'always'],
     'max-len': ['error', { code: 120, ignoreComments: true, ignoreStrings: true }],
     'no-multiple-empty-lines': ['error', { max: 1, maxEOF: 0 }]
-  }
+  },
+  overrides: [
+    {
+      files: ['src/**/*.ts'],
+      parser: '@typescript-eslint/parser',
+      parserOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module'
+      },
+      plugins: ['@typescript-eslint'],
+      rules: {
+        // The codebase uses `any` pervasively for headers/bodies; tsc strict
+        // remains the type authority for src.
+        '@typescript-eslint/no-explicit-any': 'off',
+        // tsc (strict) is the authority for types and Node globals in TS.
+        'no-undef': 'off',
+        'no-unused-vars': 'off',
+        '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+        'no-redeclare': 'off',
+        '@typescript-eslint/no-redeclare': 'error'
+      }
+    }
+  ]
 };

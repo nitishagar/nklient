@@ -50,10 +50,10 @@ describe('nklient', () => {
     // ... (other existing tests remain unchanged)
   });
 
-  describe('HTTP/2 Support', () => {
-    it('should make a GET request over HTTP/2', async () => {
-      // Skip HTTP/2 tests since nock doesn't support http2:// protocol
-      // and http2 module is experimental
+  describe('HTTPS Transport', () => {
+    it('should make a GET request over HTTPS', async () => {
+      // HTTPS is exercised via nock's https:// interceptor (the http2
+      // module is not used by nklient, and nock doesn't support http2://)
       const scope = nock('https://example.com')
         .get('/test')
         .reply(200, { message: 'success' });
@@ -65,9 +65,9 @@ describe('nklient', () => {
       expect(scope.isDone()).to.be.true;
     });
 
-    it('should handle HTTP/2 request with headers', async () => {
-      // Skip HTTP/2 tests since nock doesn't support http2:// protocol
-      // and http2 module is experimental
+    it('should handle HTTPS request with headers', async () => {
+      // HTTPS is exercised via nock's https:// interceptor (the http2
+      // module is not used by nklient, and nock doesn't support http2://)
       const scope = nock('https://example.com')
         .matchHeader('x-test', 'value')
         .get('/headers')

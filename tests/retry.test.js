@@ -208,7 +208,6 @@ describe('Retry Logic', () => {
 
   describe('Retry on Network Errors', () => {
     it('should retry on connection errors', async () => {
-      let attempts = 0;
       nock('http://example.com')
         .get('/conn-error')
         .replyWithError('connect ECONNREFUSED')

@@ -1,6 +1,3 @@
-import { Agent as HttpAgent } from 'http';
-import { Agent as HttpsAgent } from 'https';
-
 export interface RetryOptions {
   attempts?: number;
   delay?: number;

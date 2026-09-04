@@ -7,11 +7,11 @@ describe('Integration Tests', () => {
   let server;
   let serverUrl;
 
-  before((done) => {
+  before(done => {
     // Create a simple HTTP server for integration tests
     server = http.createServer((req, res) => {
       const url = new URL(req.url, `http://localhost:${server.address().port}`);
-      
+
       if (url.pathname === '/slow') {
         // Simulate slow response
         setTimeout(() => {
@@ -20,14 +20,14 @@ describe('Integration Tests', () => {
         }, 200);
       } else if (url.pathname === '/redirect') {
         // Simulate redirect
-        res.writeHead(302, { 'Location': '/final' });
+        res.writeHead(302, { Location: '/final' });
         res.end();
       } else if (url.pathname === '/final') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ message: 'final destination' }));
       } else if (url.pathname === '/redirect-loop') {
         // Simulate redirect loop (S3: fails fast with REDIRECT_LOOP)
-        res.writeHead(302, { 'Location': '/redirect-loop' });
+        res.writeHead(302, { Location: '/redirect-loop' });
         res.end();
       } else if (url.pathname === '/chain') {
         // Linear redirect chain for limit testing (no loops, so S3 loop
@@ -51,7 +51,7 @@ describe('Integration Tests', () => {
     });
   });
 
-  after((done) => {
+  after(done => {
     server.close(done);
   });
 

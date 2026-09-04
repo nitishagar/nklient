@@ -4,68 +4,68 @@ import * as fs from 'fs';
 import { ClientConfig } from '../types';
 
 const schema = {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/nitishagar/nklient/config/client-config.schema.json",
-  "title": "nklient Configuration Schema",
-  "description": "Configuration schema for nklient HTTP client",
-  "type": "object",
-  "properties": {
-    "baseUrl": {
-      "type": "string",
-      "format": "uri",
-      "description": "Base URL for all requests."
+  $schema: 'http://json-schema.org/draft-07/schema#',
+  $id: 'https://github.com/nitishagar/nklient/config/client-config.schema.json',
+  title: 'nklient Configuration Schema',
+  description: 'Configuration schema for nklient HTTP client',
+  type: 'object',
+  properties: {
+    baseUrl: {
+      type: 'string',
+      format: 'uri',
+      description: 'Base URL for all requests.'
     },
-    "defaultHeaders": {
-      "type": "object",
-      "description": "Default headers to include with every request",
-      "additionalProperties": { "type": "string" }
+    defaultHeaders: {
+      type: 'object',
+      description: 'Default headers to include with every request',
+      additionalProperties: { type: 'string' }
     },
-    "timeout": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 30000,
-      "description": "Default timeout in milliseconds"
+    timeout: {
+      type: 'integer',
+      minimum: 0,
+      default: 30000,
+      description: 'Default timeout in milliseconds'
     },
-    "maxRedirects": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 5,
-      "description": "Maximum number of redirects to follow"
+    maxRedirects: {
+      type: 'integer',
+      minimum: 0,
+      default: 5,
+      description: 'Maximum number of redirects to follow'
     },
-    "retry": {
-      "type": "object",
-      "description": "Retry policy configuration",
-      "properties": {
-        "attempts": { "type": "integer", "minimum": 0, "default": 1 },
-        "delay": { "type": "integer", "minimum": 0, "default": 1000 },
-        "maxDelay": { "type": "integer", "minimum": 0, "default": 30000 },
-        "retryOnStatusCodes": {
-          "type": "array",
-          "items": { "type": "integer", "minimum": 100, "maximum": 599 },
-          "default": [408, 429, 500, 502, 503, 504]
+    retry: {
+      type: 'object',
+      description: 'Retry policy configuration',
+      properties: {
+        attempts: { type: 'integer', minimum: 0, default: 1 },
+        delay: { type: 'integer', minimum: 0, default: 1000 },
+        maxDelay: { type: 'integer', minimum: 0, default: 30000 },
+        retryOnStatusCodes: {
+          type: 'array',
+          items: { type: 'integer', minimum: 100, maximum: 599 },
+          default: [408, 429, 500, 502, 503, 504]
         },
-        "backoffMultiplier": { "type": "number", "minimum": 1, "default": 2 }
+        backoffMultiplier: { type: 'number', minimum: 1, default: 2 }
       },
-      "additionalProperties": false
+      additionalProperties: false
     },
-    "keepAlive": { "type": "boolean", "default": true },
-    "cookies": { "type": "boolean", "default": false },
-    "followRedirects": { "type": "boolean", "default": true },
-    "decompress": { "type": "boolean", "default": true },
-    "allowHttpsToHttp": { "type": "boolean", "default": false },
-    "blockPrivateNetworks": { "type": "boolean", "default": true },
-    "allowedDomains": {
-      "type": "array",
-      "items": { "type": "string" },
-      "default": []
+    keepAlive: { type: 'boolean', default: true },
+    cookies: { type: 'boolean', default: false },
+    followRedirects: { type: 'boolean', default: true },
+    decompress: { type: 'boolean', default: true },
+    allowHttpsToHttp: { type: 'boolean', default: false },
+    blockPrivateNetworks: { type: 'boolean', default: true },
+    allowedDomains: {
+      type: 'array',
+      items: { type: 'string' },
+      default: []
     },
-    "blockedDomains": {
-      "type": "array",
-      "items": { "type": "string" },
-      "default": []
+    blockedDomains: {
+      type: 'array',
+      items: { type: 'string' },
+      default: []
     }
   },
-  "additionalProperties": false
+  additionalProperties: false
 };
 
 class ConfigLoader {

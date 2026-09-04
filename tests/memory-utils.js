@@ -1,6 +1,3 @@
-const v8 = require('v8');
-const { performance } = require('perf_hooks');
-
 function forceGarbageCollection() {
   if (global.gc) {
     global.gc();

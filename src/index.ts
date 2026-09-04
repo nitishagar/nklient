@@ -25,7 +25,7 @@ import {
 // Global connection pool with keep-alive. HTTPS enforces TLS >= 1.2 by default (S3).
 const agents = {
   http: new http.Agent({ keepAlive: true, maxSockets: 50 }),
-  https: new https.Agent({ keepAlive: true, maxSockets: 50, minVersion: 'TLSv1.2' }),
+  https: new https.Agent({ keepAlive: true, maxSockets: 50, minVersion: 'TLSv1.2' })
 };
 
 // Proxy agent cache with automatic eviction
@@ -58,7 +58,7 @@ class ProxyAgentCache {
   }
 
   clear(): void {
-    this.cache.forEach((agent) => {
+    this.cache.forEach(agent => {
       if (agent && typeof agent.destroy === 'function') {
         agent.destroy();
       }
@@ -480,12 +480,12 @@ class RequestWrapper {
 
   auth(username: string, password: string): this {
     const encoded = Buffer.from(`${username}:${password}`).toString('base64');
-    this._headers['Authorization'] = `Basic ${encoded}`;
+    this._headers.Authorization = `Basic ${encoded}`;
     return this;
   }
 
   bearerToken(token: string): this {
-    this._headers['Authorization'] = `Bearer ${token}`;
+    this._headers.Authorization = `Bearer ${token}`;
     return this;
   }
 
@@ -556,7 +556,7 @@ class RequestWrapper {
       try {
         const cookies = await getCookiesHelper(fullUrl, this._jar);
         if (cookies && cookies.length > 0) {
-          headers['Cookie'] = cookies.map((c: any) => c.cookieString()).join('; ');
+          headers.Cookie = cookies.map((c: any) => c.cookieString()).join('; ');
         }
       } catch (_err) {
         // Ignore cookie errors
@@ -722,7 +722,7 @@ class RequestWrapper {
         this._signal.addEventListener('abort', abortHandler, { once: true });
       }
 
-      const req = httpModule.request(requestOptions, (res) => {
+      const req = httpModule.request(requestOptions, res => {
         // Handle redirects
         if (config.followRedirects && [301, 302, 303, 307, 308].includes(res.statusCode!) && res.headers.location) {
           if (redirectCount >= config.maxRedirects) {
@@ -808,8 +808,8 @@ class RequestWrapper {
           // Store cookies before resolving
           const cookiePromise = (this._jar && res.headers['set-cookie'])
             ? Promise.all(res.headers['set-cookie'].map(cookie =>
-                setCookieHelper(cookie, config.uri, this._jar!).catch(() => {})
-              ))
+              setCookieHelper(cookie, config.uri, this._jar!).catch(() => {})
+            ))
             : Promise.resolve();
 
           cookiePromise.then(() => {
@@ -1044,7 +1044,7 @@ const nklient = {
 
   request(options: any): RequestWrapper {
     const uri = typeof options === 'string' ? options : (options && (options.uri || options.url));
-    const method = typeof options === 'string' ? 'GET' : (options && options.method || 'GET');
+    const method = typeof options === 'string' ? 'GET' : (options && (options.method || 'GET'));
     return new RequestWrapper(method, uri || undefined);
   },
 
