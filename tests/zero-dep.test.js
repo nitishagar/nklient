@@ -79,4 +79,56 @@ describe('Zero-dependency core (R5a)', () => {
       expect(disposed).to.equal(0);
     });
   });
+
+  describe('hand multipart encoder', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const nock = require('nock');
+
+    afterEach(() => {
+      nock.cleanAll();
+    });
+
+    it('orders fields then attachments with filenames in body', async () => {
+      const scope = nock('http://example.com')
+        .post('/upload', body => {
+          const a = body.indexOf('first');
+          const b = body.indexOf('second');
+          const c = body.indexOf('payload-bytes');
+          return a !== -1 && b !== -1 && c !== -1 && a < b && b < c &&
+            body.includes('filename="data.bin"') && body.includes('name="first"');
+        })
+        .reply(200, { ok: true });
+
+      const response = await nklient.post('http://example.com/upload')
+        .multipart({ first: '1', second: '2' })
+        .attach('file', Buffer.from('payload-bytes'), 'data.bin')
+        .exec();
+
+      expect(response.statusCode).to.equal(200);
+      expect(scope.isDone()).to.be.true;
+    });
+
+    it('streams large attachments intact (backpressure path)', async () => {
+      const tmpFile = path.join(__dirname, 'test-big-upload.txt');
+      const big = '0123456789abcdef'.repeat(4096); // 64KB > highWaterMark
+      fs.writeFileSync(tmpFile, big);
+      try {
+        const scope = nock('http://example.com')
+          .post('/upload', body => body.includes('0123456789abcdef') && body.includes('filename="big.txt"'))
+          .reply(200, { ok: true });
+
+        const response = await nklient.post('http://example.com/upload')
+          .attach('file', fs.createReadStream(tmpFile), 'big.txt')
+          .exec();
+
+        expect(response.statusCode).to.equal(200);
+        expect(scope.isDone()).to.be.true;
+      } finally {
+        if (fs.existsSync(tmpFile)) {
+          fs.unlinkSync(tmpFile);
+        }
+      }
+    });
+  });
 });

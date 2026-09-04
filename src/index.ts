@@ -10,7 +10,7 @@ import { urlCache } from './util/url-cache';
 import { addQueryToUrl } from './util/query-builder';
 import ConfigLoader from './config/ConfigLoader';
 import { globalCookieJar, CookieJar } from './cookie/globalCookieJar';
-import FormData from 'form-data';
+import { MultipartBody } from './util/multipart';
 import { TimeoutError, RetryExhaustedError, AbortError, MaxRedirectsError, ResponseTooLargeError, ProtocolDowngradeError, PrivateNetworkError, RedirectLoopError, UnauthorizedDomainError, BlockedDomainError } from './errors';
 import {
   ClientConfig,
@@ -529,10 +529,10 @@ class RequestWrapper {
 
     // Prepare body
     let body: string | Buffer | undefined = this._body || undefined;
-    let formData: FormData | null = null;
+    let formData: MultipartBody | null = null;
 
     if (this._multipartFields || this._attachments.length > 0) {
-      formData = new FormData();
+      formData = new MultipartBody();
       if (this._multipartFields) {
         for (const [key, value] of Object.entries(this._multipartFields)) {
           formData.append(key, value);
