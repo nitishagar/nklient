@@ -44,6 +44,10 @@ thoughts
 # Build output
 dist/
 
+# Docusaurus site build output (sources live in website/)
+website/build/
+website/.docusaurus/
+
 # Backup and temporary files
 *.backup
 *.tmp

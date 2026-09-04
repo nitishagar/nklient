@@ -4,3 +4,4 @@ coverage/
 *.min.js
 dist/
 build/
+.docusaurus/

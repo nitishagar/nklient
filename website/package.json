@@ -1,0 +1,21 @@
+{
+  "name": "nklient-docs",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Documentation website for nklient (Docusaurus, deployed to GitHub Pages)",
+  "scripts": {
+    "start": "docusaurus start",
+    "build": "docusaurus build",
+    "serve": "docusaurus serve",
+    "clear": "docusaurus clear"
+  },
+  "dependencies": {
+    "@docusaurus/core": "^3",
+    "@docusaurus/preset-classic": "^3",
+    "react": "^18",
+    "react-dom": "^18"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

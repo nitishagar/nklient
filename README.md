@@ -30,6 +30,10 @@ A modern, feature-rich HTTP request client for Node.js with support for HTTPS, c
 npm install nklient
 ```
 
+Full documentation (guides, guard reference, error catalog, configuration
+reference) is published at **https://nitishagar.github.io/nklient/**
+([source in `website/`](https://github.com/nitishagar/nklient/tree/master/website)).
+
 ## Quick Start
 
 ```javascript
@@ -135,8 +139,8 @@ nklient.get(url).retry({
   attempts: 3,
   delay: 1000,
   maxDelay: 10000,
-  backoff: 2,
-  retryOn: [408, 429, 500, 502, 503, 504]
+  backoffMultiplier: 2,
+  retryOnStatusCodes: [408, 429, 500, 502, 503, 504]
 })
 ```
 
@@ -258,8 +262,8 @@ try {
     .retry({
       attempts: 3,
       delay: 1000,
-      backoff: 2,
-      retryOn: [408, 429, 500, 502, 503, 504]
+      backoffMultiplier: 2,
+      retryOnStatusCodes: [408, 429, 500, 502, 503, 504]
     })
     .timeout(5000)
     .exec();

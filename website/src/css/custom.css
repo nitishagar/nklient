@@ -1,0 +1,50 @@
+.nk-hero {
+  text-align: center;
+  padding: 4rem 1rem 2rem;
+}
+
+.nk-hero h1 {
+  font-size: 3rem;
+  margin-bottom: 0.5rem;
+}
+
+.nk-cta {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+  margin: 1.5rem 0;
+}
+
+.nk-btn {
+  border: 1px solid var(--ifm-color-primary);
+  border-radius: 6px;
+  padding: 0.6rem 1.4rem;
+  font-weight: 600;
+}
+
+.nk-btn-primary {
+  background: var(--ifm-color-primary);
+  color: #fff;
+}
+
+.nk-snippet {
+  display: inline-block;
+  text-align: left;
+  padding: 1rem 1.5rem;
+  border-radius: 8px;
+}
+
+.nk-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+  padding: 1rem 2rem 4rem;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.nk-card {
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 8px;
+  padding: 1.25rem;
+}
