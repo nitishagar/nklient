@@ -1,14 +1,14 @@
-import { LRUCache } from 'lru-cache';
+import { LruCache } from './lru-cache';
 import { URL } from 'url';
 
 /**
  * LRU-cached URL parser to avoid repeated URL parsing overhead.
  */
 class UrlCache {
-  private cache: LRUCache<string, URL>;
+  private cache: LruCache<URL>;
 
   constructor(options: { max?: number; ttl?: number } = {}) {
-    this.cache = new LRUCache<string, URL>({
+    this.cache = new LruCache<URL>({
       max: options.max || 500,
       ttl: options.ttl || 1000 * 60 * 10
     });

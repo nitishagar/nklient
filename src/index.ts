@@ -3,7 +3,7 @@ import * as https from 'https';
 import * as zlib from 'zlib';
 import { PassThrough } from 'stream';
 import * as querystring from 'querystring';
-import { LRUCache } from 'lru-cache';
+import { LruCache } from './util/lru-cache';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { urlCache } from './util/url-cache';
@@ -28,20 +28,20 @@ const agents = {
   https: new https.Agent({ keepAlive: true, maxSockets: 50, minVersion: 'TLSv1.2' })
 };
 
-// Proxy agent cache with automatic eviction
+// Proxy agent cache with automatic eviction (zero-dep hand LRU:
+// max-capacity eviction, TTL expiry, destroy-on-dispose incl. overwrite)
 class ProxyAgentCache {
-  private cache: LRUCache<string, http.Agent | https.Agent>;
+  private cache: LruCache<http.Agent | https.Agent>;
 
   constructor(options: { maxSize?: number; ttl?: number } = {}) {
-    this.cache = new LRUCache<string, http.Agent | https.Agent>({
+    this.cache = new LruCache<http.Agent | https.Agent>({
       max: options.maxSize || 100,
       ttl: options.ttl || 1000 * 60 * 5,
       dispose: (value: http.Agent | https.Agent) => {
         if (value && typeof value.destroy === 'function') {
           value.destroy();
         }
-      },
-      noDisposeOnSet: false
+      }
     });
   }
 
