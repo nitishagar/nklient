@@ -82,3 +82,4 @@ not just stack speed. Concurrent throughput is roughly at parity.
 - [Configuration](./configuration) — instances, config files, validation rules
 - [Interceptors](./interceptors) — request/response middleware
 - [Examples](./examples) — runnable scripts
+- [Known limitations & roadmap](./limitations) — what nklient deliberately does not do

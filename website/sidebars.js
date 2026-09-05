@@ -8,7 +8,8 @@ const sidebars = {
     'errors',
     'configuration',
     'interceptors',
-    'examples'
+    'examples',
+    'limitations'
   ]
 };
 
