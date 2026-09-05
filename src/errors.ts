@@ -58,6 +58,21 @@ export class AbortError extends NklientError {
   }
 }
 
+// Rejected only via the opt-in validateStatus gate (never retried, never
+// wrapped in RetryExhaustedError). Carries the failing status and, for
+// buffered responses, the full response for inspection.
+export class HttpStatusError extends NklientError {
+  statusCode: number;
+  response?: any;
+
+  constructor(statusCode: number, response?: any) {
+    super(`Request failed with status code ${statusCode}`, 'ERR_HTTP_STATUS');
+    this.name = 'HttpStatusError';
+    this.statusCode = statusCode;
+    this.response = response;
+  }
+}
+
 // --- Redirect-security errors (S3). Existing classes above are untouched. ---
 
 export class ProtocolDowngradeError extends NklientError {

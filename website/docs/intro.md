@@ -55,6 +55,24 @@ Every non-stream response resolves to:
 
 There are no other response fields — no `request`, no `duration`.
 
+## Performance
+
+Localhost JSON benchmark (500 sequential + 20×25 concurrent, keep-alive
+everywhere it is on by default), three runs on one box:
+
+| Client | Sequential rps | Concurrent rps |
+|---|---|---|
+| nklient | ~830–1740 | ~580–2220 |
+| got 16 | ~420–690 | ~510–770 |
+| axios 1.x (default agent) | ~230–390 | ~410–870 |
+| undici `fetch` | ~200–300 | ~470–1070 |
+
+The edge is sequential latency (p50 ~0.5 ms vs 1.1–3.5 ms): a lean
+per-request path with no transform pipeline and a cached URL parser. Two
+honest caveats: the box is noisy (wide ranges), and axios's default agent
+has keep-alive off while nklient's is on — part of the out-of-box posture,
+not just stack speed. Concurrent throughput is roughly at parity.
+
 ## What's next
 
 - [Making requests](./requests) — methods, headers, bodies, query strings, timeouts

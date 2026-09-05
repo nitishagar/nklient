@@ -36,7 +36,7 @@ inline in `src/config/ConfigLoader.ts`.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `baseUrl` | absolute URI string | `''` | Prepended to relative request URLs |
+| `baseUrl` | absolute URI string | `''` | Prepended to relative request URLs, joined with exactly one slash |
 | `defaultHeaders` | string map | `{}` | Values coerced to strings |
 | `timeout` | integer ms ≥ 0 | `30000` | `0` disables |
 | `maxRedirects` | integer ≥ 0 | `5` | `0` disables following |

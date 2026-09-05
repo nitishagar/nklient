@@ -32,6 +32,21 @@ await nklient.get(url).blockedDomains(['evil.com']).exec();
 Matching is exact-or-subdomain (`sub.trusted.com` matches `trusted.com`;
 `eviltrusted.com` does not) and case-insensitive.
 
+## Method rewriting
+
+Redirects follow the curl/browser convention: `303` always becomes `GET`
+(except `HEAD`), and `POST` becomes `GET` on `301`/`302`. Rewritten hops
+drop the body and its framing headers. `307`/`308` preserve method and
+body.
+
+## Credential stripping
+
+`Authorization`, `Proxy-Authorization` and explicit `Cookie` headers are
+stripped when a redirect crosses an origin boundary (scheme, hostname or
+effective port — browser-origin semantics, default ports normalized).
+Same-origin hops keep them. Jar-managed cookies were already scoped
+per-URL and are unaffected.
+
 ## Violations
 
 | Error | Code |

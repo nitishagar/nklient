@@ -18,11 +18,26 @@ All errors extend `NklientError` (`name` + stable `code`). Assert `code`.
 | `RedirectLoopError` | `REDIRECT_LOOP` | Redirect cycle detected |
 | `UnauthorizedDomainError` | `UNAUTHORIZED_DOMAIN` | Redirect target outside `allowedDomains` |
 | `BlockedDomainError` | `BLOCKED_DOMAIN` | Redirect target in `blockedDomains` |
+| `HttpStatusError` | `ERR_HTTP_STATUS` | `validateStatus` rejected (carries `statusCode` + `response`; never retried) |
 
 Guard errors also carry `redirectUrl`. Synchronous misuse throws builtin
 errors: missing URI (`Error: URI is required`), `cookies()` without a URI
-or with CRLF (`Error`), non-array domain lists (`TypeError`), and numeric
-boundaries below (`RangeError`).
+or with CRLF (`Error`), non-array domain lists and non-function
+`validateStatus` (`TypeError`), and numeric boundaries below (`RangeError`).
+
+## Status validation
+
+By default every status resolves (with an `ok` flag: `true` for 2xx).
+Opt in to axios-style rejection:
+
+```javascript
+await nklient.get(url)
+  .validateStatus(status => status < 400)
+  .exec(); // 404 → HttpStatusError (ERR_HTTP_STATUS)
+```
+
+Validation runs after response interceptors on the final response and is
+never retried nor wrapped in `RetryExhaustedError`.
 
 ## Boundary inputs
 

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Opt-in `validateStatus(fn)` status gate (default: resolve every status);
+  rejections are `HttpStatusError` (`ERR_HTTP_STATUS`, never retried).
+- `ok` flag on all responses (`true` for 2xx).
+- Curl/browser redirect method rewriting: 303 → GET (except HEAD),
+  POST → GET on 301/302; 307/308 preserved.
+- `baseUrl` joins with exactly one slash.
+
+### Fixed
+- `Authorization` / `Proxy-Authorization` / explicit `Cookie` headers no
+  longer forward across origin boundaries (scheme/host/port) on redirect.
+
 ## [2.0.0] - 2026-09-04
 
 ### Added

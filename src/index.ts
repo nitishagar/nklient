@@ -11,7 +11,7 @@ import { addQueryToUrl } from './util/query-builder';
 import ConfigLoader from './config/ConfigLoader';
 import { globalCookieJar, CookieJar } from './cookie/globalCookieJar';
 import { MultipartBody } from './util/multipart';
-import { TimeoutError, RetryExhaustedError, AbortError, MaxRedirectsError, ResponseTooLargeError, ProtocolDowngradeError, PrivateNetworkError, RedirectLoopError, UnauthorizedDomainError, BlockedDomainError } from './errors';
+import { TimeoutError, RetryExhaustedError, AbortError, MaxRedirectsError, ResponseTooLargeError, HttpStatusError, ProtocolDowngradeError, PrivateNetworkError, RedirectLoopError, UnauthorizedDomainError, BlockedDomainError } from './errors';
 import {
   ClientConfig,
   RequestConfig,
@@ -95,11 +95,51 @@ function sleepWithSignal(delay: number, signal: AbortSignal | null | undefined):
   });
 }
 
+// Join a base URL and a relative path with exactly one slash between
+// them, so 'http://h/api' + 'users' and 'http://h/api/' + '/users' both
+// resolve under /api. Absolute `uri` values never reach here (exec
+// checks for the http prefix first).
+function joinBaseUrl(base: string, uri: string): string {
+  const left = base.endsWith('/') ? base.slice(0, -1) : base;
+  const right = uri.startsWith('/') ? uri : `/${uri}`;
+  return `${left}${right}`;
+}
+
+// True when a redirect crosses an origin boundary (scheme, hostname or
+// effective port, with default ports normalized): credentials must not
+// follow. Hostnames compare normalized (case, brackets, trailing dot).
+function redirectChangesOrigin(from: URL, to: URL): boolean {
+  if (from.protocol !== to.protocol) {
+    return true;
+  }
+  if (normalizeHostname(from.hostname) !== normalizeHostname(to.hostname)) {
+    return true;
+  }
+  const effectivePort = (url: URL): string => {
+    if (url.port) {
+      return url.port;
+    }
+    return url.protocol === 'https:' ? '443' : '80';
+  };
+  return effectivePort(from) !== effectivePort(to);
+}
+
 // Case-insensitive request-header presence check (user- or
 // interceptor-supplied headers may use any casing).
 function hasHeader(headers: Record<string, string>, name: string): boolean {
   const want = name.toLowerCase();
   return Object.keys(headers).some(key => key.toLowerCase() === want);
+}
+
+// Case-insensitive request-header removal. Returns true when removed.
+function deleteHeader(headers: Record<string, string>, name: string): boolean {
+  const want = name.toLowerCase();
+  const hit = Object.keys(headers).find(key => key.toLowerCase() === want);
+  if (hit !== undefined) {
+    delete headers[hit];
+    return true;
+  }
+  return false;
 }
 
 // --- Redirect-security helpers (S3) ---
@@ -274,6 +314,7 @@ class RequestWrapper {
   _blockedDomains: string[];
   _cookies: string | Record<string, string> | null;
   _signal: AbortSignal | null;
+  _validateStatus: ((status: number) => boolean) | null;
   _multipartFields: Record<string, any> | null;
   _attachments: { field: string; value: Buffer | NodeJS.ReadableStream; filename: string }[];
   private interceptors: InterceptorArrays;
@@ -312,6 +353,7 @@ class RequestWrapper {
     this._blockedDomains = config.blockedDomains ? [...config.blockedDomains] : [];
     this._cookies = null;
     this._signal = null;
+    this._validateStatus = null;
     this._multipartFields = null;
     this._attachments = [];
     this.interceptors = interceptors;
@@ -485,6 +527,17 @@ class RequestWrapper {
     return this;
   }
 
+  // Opt-in status gate (axios-style validateStatus). Unset by default,
+  // which preserves resolve-every-status behavior. When set, a `false`
+  // return rejects HttpStatusError (ERR_HTTP_STATUS) — never retried.
+  validateStatus(fn: (status: number) => boolean): this {
+    if (typeof fn !== 'function') {
+      throw new TypeError('validateStatus must be a function');
+    }
+    this._validateStatus = fn;
+    return this;
+  }
+
   auth(username: string, password: string): this {
     const encoded = Buffer.from(`${username}:${password}`).toString('base64');
     this._headers.Authorization = `Basic ${encoded}`;
@@ -514,7 +567,7 @@ class RequestWrapper {
     // Build full URL with base URL if configured
     let fullUrl = this.uri;
     if (this.config.baseUrl && !this.uri.startsWith('http')) {
-      fullUrl = this.config.baseUrl + this.uri;
+      fullUrl = joinBaseUrl(this.config.baseUrl, this.uri);
     }
 
     // Add query parameters
@@ -633,11 +686,22 @@ class RequestWrapper {
           }
         }
 
+        // Opt-in status validation (default: resolve every status).
+        // Runs last so interceptors still observe the final response.
+        if (this._validateStatus && !this._validateStatus(finalResponse.statusCode)) {
+          throw new HttpStatusError(finalResponse.statusCode, finalResponse);
+        }
+
         return finalResponse;
       } catch (err) {
         // If aborted, throw AbortError immediately (don't retry)
         if ((err as any)?.name === 'AbortError' || this._signal?.aborted) {
           throw new AbortError();
+        }
+
+        // Status validation failures are final: never retried, never wrapped.
+        if ((err as any)?.name === 'HttpStatusError') {
+          throw err;
         }
 
         lastError = err as Error;
@@ -789,6 +853,28 @@ class RequestWrapper {
             reject(new UnauthorizedDomainError(target));
             return;
           }
+          // Method rewriting (curl/browser convention): 303 always becomes
+          // GET (except HEAD), and POST becomes GET on 301/302. 307/308
+          // preserve method and body. Rewritten hops drop the body and its
+          // framing headers (a stale Content-Length with no body hangs).
+          const followStatus = res.statusCode as number;
+          if ((followStatus === 303 && config.method !== 'HEAD') ||
+              ((followStatus === 301 || followStatus === 302) && config.method === 'POST')) {
+            config.method = 'GET';
+            config.body = undefined;
+            config.formData = undefined;
+            deleteHeader(config.headers, 'content-length');
+            deleteHeader(config.headers, 'content-type');
+          }
+          // Never forward credentials to a different origin: strip
+          // authorization, proxy credentials and explicit cookies when
+          // scheme, hostname or effective port changes (browser-origin
+          // semantics; jar-managed cookies are already per-URL).
+          if (redirectChangesOrigin(urlObj, redirectUrl)) {
+            deleteHeader(config.headers, 'authorization');
+            deleteHeader(config.headers, 'proxy-authorization');
+            deleteHeader(config.headers, 'cookie');
+          }
           seen.add(target);
           config.uri = target;
 
@@ -833,7 +919,8 @@ class RequestWrapper {
               statusCode: res.statusCode!,
               headers: res.headers as NklientResponse['headers'],
               body: passThrough as any,
-              data: passThrough as any
+              data: passThrough as any,
+              ok: res.statusCode! >= 200 && res.statusCode! < 300
             });
           });
           return;
@@ -888,7 +975,8 @@ class RequestWrapper {
                 statusCode: res.statusCode!,
                 headers: res.headers as NklientResponse['headers'],
                 body,
-                data: body
+                data: body,
+                ok: res.statusCode! >= 200 && res.statusCode! < 300
               });
             });
           } else {
@@ -896,7 +984,8 @@ class RequestWrapper {
               statusCode: res.statusCode!,
               headers: res.headers as NklientResponse['headers'],
               body,
-              data: body
+              data: body,
+              ok: res.statusCode! >= 200 && res.statusCode! < 300
             });
           }
         });

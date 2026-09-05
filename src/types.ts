@@ -50,6 +50,8 @@ export interface NklientResponse {
   body: any;
   // Alias of `body` for axios-style consumers (S3 spec tests read `.data`).
   data?: any;
+  // True for 2xx statuses (got-style `ok` flag).
+  ok: boolean;
 }
 
 export type RequestInterceptor = (config: RequestConfig) => RequestConfig | Promise<RequestConfig>;
